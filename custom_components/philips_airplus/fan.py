@@ -12,6 +12,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util.percentage import (
+    ordered_list_item_to_percentage,
+    percentage_to_ordered_list_item,
+)
 
 from .const import (
     DOMAIN,
@@ -75,6 +79,8 @@ class PhilipsAirplusFan(CoordinatorEntity, FanEntity):
         """Initialize the fan."""
         super().__init__(coordinator)
         self.entry = entry
+        if self._speeds:
+            self._attr_supported_features |= FanEntityFeature.SET_SPEED
         
         self._attr_unique_id = f"{entry.data['device_uuid']}_fan"
         self._attr_device_info = {
@@ -126,6 +132,36 @@ class PhilipsAirplusFan(CoordinatorEntity, FanEntity):
         return name if name != PRESET_MODE_MANUAL else None
 
     @property
+    def _speeds(self) -> list[str]:
+        """Presets that are manual fan speeds, slowest first (Air+ cloud profiles)."""
+        return list(self.coordinator._model_config.get("speeds", []))
+
+    @property
+    def speed_count(self) -> int:
+        return len(self._speeds) or 100
+
+    @property
+    def percentage(self) -> Optional[int]:
+        """The speed step as a percentage; 0 when off, None in Auto or another mode."""
+        if not self._speeds:
+            return None
+        if not self.is_on:
+            return 0
+        mode = self.coordinator._get_mode_name(self._get_device_property(PROP_MODE))
+        if mode in self._speeds:
+            return ordered_list_item_to_percentage(self._speeds, mode)
+        return None
+
+    async def async_set_percentage(self, percentage: int) -> None:
+        """Set a manual fan speed; 0 turns the purifier off."""
+        if not self._speeds:
+            return
+        if percentage == 0:
+            await self.async_turn_off()
+            return
+        await self.async_set_preset_mode(percentage_to_ordered_list_item(self._speeds, percentage))
+
+    @property
     def preset_modes(self) -> list[str]:
         """Return the list of available preset modes."""
         modes = self.coordinator._model_config.get("modes", {})
@@ -150,6 +186,9 @@ class PhilipsAirplusFan(CoordinatorEntity, FanEntity):
         **kwargs: Any,
     ) -> None:
         """Turn on the fan."""
+        if percentage is not None and preset_mode is None and self._speeds:
+            await self.async_set_percentage(percentage)  # the speed preset turns it on
+            return
         await self.coordinator.set_power(True)
         if preset_mode is not None:
             await self.async_set_preset_mode(preset_mode)

@@ -6,6 +6,7 @@ serials and identifiers replaced by synthetic values.
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from homeassistant.components.fan import FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
@@ -257,3 +258,48 @@ async def test_import_step_creates_entry_and_validates_data(tmp_path):
     assert bad["type"] == "abort" and bad["reason"] == "invalid_device"
     odd = await flow_for(tmp_path).async_step_import({**data, CONF_DEVICE_TYPE: "Unicorn"})
     assert odd["type"] == "abort" and odd["reason"] == "unsupported_model"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model,kind,state,mode_changes,percentage,set_to,payload", [
+    ("AC3033/74", "AC3033", AC3033_STATE, {"mode": "M", "om": "2"}, 66, 33,
+     {"pwr": "1", "mode": "M", "om": "1"}),
+    ("AC3033/74", "AC3033", AC3033_STATE, {"mode": "T", "om": "t"}, 100, 66,
+     {"pwr": "1", "mode": "M", "om": "2"}),
+    ("AC1715/70", "Nala", NALA_STATE, {"D03-12": "Sleep"}, 25, 100,
+     {"D03-02": "ON", "D03-12": "Turbo"}),
+    ("AC1715/70", "Nala", NALA_STATE, {"D03-12": "Speed 2"}, 75, 30,
+     {"D03-02": "ON", "D03-12": "Gentle/Speed 1"}),
+], ids=["3000i-speed2", "3000i-turbo", "nala-sleep", "nala-speed2"])
+async def test_fan_speed_steps(tmp_path, model, kind, state, mode_changes, percentage,
+                               set_to, payload):
+    coordinator, config, transport, patcher = await coordinator_for(
+        tmp_path, model, kind, {**state, **mode_changes})
+    try:
+        fan = PhilipsAirplusFan(coordinator, config)
+        assert fan.supported_features & FanEntityFeature.SET_SPEED
+        assert fan.speed_count == len(coordinator._model_config["speeds"])
+        assert fan.percentage == percentage
+        with patch.object(coordinator, "async_request_refresh", AsyncMock()):
+            await fan.async_set_percentage(set_to)
+            await fan.async_set_percentage(0)
+        sent = [call.args[0] for call in transport.update.await_args_list]
+        assert sent == [payload, {kind == "AC3033" and "pwr" or "D03-02":
+                                  kind == "AC3033" and "0" or "OFF"}]
+    finally:
+        patcher.stop()
+        await coordinator.async_shutdown()
+
+
+@pytest.mark.asyncio
+async def test_fan_speed_is_none_in_auto_and_zero_when_off(tmp_path):
+    coordinator, config, _transport, patcher = await coordinator_for(
+        tmp_path, "AC3033/74", "AC3033", AC3033_STATE)
+    try:
+        fan = PhilipsAirplusFan(coordinator, config)
+        assert fan.preset_mode == "Auto" and fan.percentage is None
+        coordinator._device_state = {**AC3033_STATE, "pwr": "0"}
+        assert fan.percentage == 0
+    finally:
+        patcher.stop()
+        await coordinator.async_shutdown()

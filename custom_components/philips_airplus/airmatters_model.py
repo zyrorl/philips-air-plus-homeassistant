@@ -16,6 +16,7 @@ A profile gives:
 - properties / sensors: as for the other backends.
 - filters: (kind, nominal register, remaining register) for filter_info.
 - switches: switch key -> (register, on value, off value); only these may be written.
+- speeds: presets that are manual fan speeds, slowest first (the fan's speed steps).
 """
 from __future__ import annotations
 
@@ -56,6 +57,9 @@ _AC3033 = {
                 "filter_replace_percentage", "filter_replace_hours_remaining"],
     "buttons": [],
     "switches": ["led", "child_lock"],
+    # Manual fan speeds, slowest first: the fan entity's speed steps. Auto and Sleep
+    # are modes of their own on the 3000i.
+    "speeds": ["Speed 1", "Speed 2", "Turbo"],
     "power": ("pwr", "1", "0"),
     "filters": [("clean", "flttotal0", "fltsts0"), ("replace", "flttotal1", "fltsts1")],
     "switch_registers": {"led": ("aqil", 100, 0), "child_lock": ("cl", True, False)},
@@ -77,6 +81,8 @@ _NALA = {
                 "filter_replace_percentage", "filter_replace_hours_remaining"],
     "buttons": [],
     "switches": ["led"],
+    # On the AC1715, Sleep is its slowest fan speed.
+    "speeds": ["Sleep", "Speed 1", "Speed 2", "Turbo"],
     "power": ("D03-02", "ON", "OFF"),
     "filters": [("clean", "D05-07", "D05-13"), ("replace", "D05-08", "D05-14")],
     "switch_registers": {"led": ("D03-05", 100, 0)},

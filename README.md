@@ -14,7 +14,9 @@ with additional device support and a separate Air+ cloud connection for
 ## Fork note (zyrorl): the Air+ cloud option also supports two older families,
 checked on real devices: the Series 3000i (AC3033/74, cloud type AC3033) and the
 AC1715/70 (cloud type Nala). Power, presets (Auto, Sleep, Speed 1, Speed 2,
-Turbo), PM2.5, allergen index, filter life and the display light are mapped; the
+Turbo, also as fan speed steps: Speed 1, Speed 2, Turbo on the 3000i, and Sleep,
+Speed 1, Speed 2, Turbo on the AC1715), PM2.5, allergen index, filter life and
+the display light are mapped; the
 3000i also gets its gas index and child lock. Power and preset commands were
 confirmed by both purifiers; the light and child lock commands are mapped from
 the local protocol and still need confirming on a device.
