@@ -21,6 +21,12 @@ the display light are mapped; the
 confirmed by both purifiers; the light and child lock commands are mapped from
 the local protocol and still need confirming on a device.
 
+Dashboard cards: the integration serves Philips Air+ Purifier, Air Quality and
+Humidity cards (search "Philips Air+" in the card picker), adapted from the
+Apache-2.0 cards of tinkerologie/ha-philips-airpurifier. Source, licence and
+notice are in `frontend/`; `npm ci && npm test && npm run build` there rebuilds
+`custom_components/philips_airplus/frontend/philips-airplus-cards.js`.
+
 One Air+ cloud login adds every supported purifier on the account, each as its
 own device; purifiers already set up are skipped. Run the setup again after
 linking a new purifier in the app to add it.

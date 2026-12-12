@@ -210,6 +210,9 @@ class PhilipsAirplusFan(CoordinatorEntity, FanEntity):
             attributes["raw_mode"] = raw_mode
         
         attributes["connected"] = self.coordinator.is_connected
+        if self._speeds:
+            # The dashboard card labels its speed steps with these.
+            attributes["speed_names"] = self._speeds
         
         # Include last update timestamp to ensure HA updates "last updated" on each refresh
         # Use coordinator.data which is updated via async_set_updated_data()

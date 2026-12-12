@@ -298,6 +298,7 @@ async def test_fan_speed_is_none_in_auto_and_zero_when_off(tmp_path):
     try:
         fan = PhilipsAirplusFan(coordinator, config)
         assert fan.preset_mode == "Auto" and fan.percentage is None
+        assert fan.extra_state_attributes["speed_names"] == ["Speed 1", "Speed 2", "Turbo"]
         coordinator._device_state = {**AC3033_STATE, "pwr": "0"}
         assert fan.percentage == 0
     finally:

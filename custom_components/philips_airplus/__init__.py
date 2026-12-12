@@ -17,6 +17,8 @@ from .coordinator import PhilipsAirplusDataCoordinator
 from .airmatters_coordinator import AirCloudCoordinator
 from .airmatters import AirCloudAuthError
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.typing import ConfigType
+from .frontend import async_register_frontend
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +28,15 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.SWITCH,
 ]
+
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the dashboard cards."""
+    await async_register_frontend(hass)
+    return True
 
 
 SERVICE_RESET_FILTER_CLEAN = "reset_filter_clean"

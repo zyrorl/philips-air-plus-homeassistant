@@ -1,0 +1,10 @@
+Dashboard cards for Philips Air+
+
+Adapted from the dashboard cards of tinkerologie/ha-philips-airpurifier
+(https://github.com/tinkerologie/ha-philips-airpurifier, frontend/), licensed
+under the Apache License 2.0 (see LICENSE in this directory).
+
+Changes: the cards read entities of the philips_airplus integration, use its
+sensor keys (allergen_index, gas_index, filter_*_percentage) and LED switch,
+match presets case-insensitively, label speed steps from the fan's speed_names
+attribute, and are registered as philips-airplus-*-card.

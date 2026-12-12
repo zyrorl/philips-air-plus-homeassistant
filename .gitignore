@@ -10,3 +10,4 @@ captures/
 probe-report*.json
 apk-report*.json
 .DS_Store
+frontend/node_modules/
