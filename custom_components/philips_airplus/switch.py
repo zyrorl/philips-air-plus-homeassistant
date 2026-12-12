@@ -30,6 +30,12 @@ ALL_SWITCH_DESCRIPTIONS: dict[str, SwitchEntityDescription] = {
         translation_key="led",
         icon="mdi:led-off",          # or "mdi:led-on"
     ),
+    "child_lock": SwitchEntityDescription(
+        key="child_lock",
+        translation_key="child_lock",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:lock",
+    ),
 }
 
 
@@ -123,6 +129,8 @@ class PhilipsAirplusSwitch(CoordinatorEntity, SwitchEntity):
         """Return True if the switch is on."""
         if not self.coordinator.data:
             return None
+        if hasattr(type(self.coordinator), "switch_is_on"):  # Air+ cloud: per-profile values
+            return self.coordinator.switch_is_on(self.entity_description.key)
         if self.entity_description.key == "led":
             raw_id = self.coordinator._model_config.get("properties", {}).get("led_on")
         else:

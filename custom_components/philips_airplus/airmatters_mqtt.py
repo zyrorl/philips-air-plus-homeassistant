@@ -9,6 +9,7 @@ import ssl
 
 import paho.mqtt.client as mqtt
 
+from .airmatters_model import UNICORN_WRITES
 from .airmatters import AirCloudError, CloudConnection
 
 
@@ -182,14 +183,14 @@ class AirCloudMQTT:
     async def read(self) -> dict:
         return await self._request("get")
 
-    async def update(self, desired: dict) -> dict:
-        # Restrict writable fields to the observed purifier's power and mode.
-        if not desired or set(desired) - {"D03102", "D0310C"}:
+    async def update(self, desired: dict, allowed: dict[str, set] | None = None) -> dict:
+        """Write desired registers. Only values the device profile allows are sent."""
+        allowed = UNICORN_WRITES if allowed is None else allowed
+        if not desired:
             raise AirCloudError("Unverified purifier command")
-        if "D03102" in desired and (type(desired["D03102"]) is not int or desired["D03102"] not in (0, 1)):
-            raise AirCloudError("Invalid power command")
-        if "D0310C" in desired and (type(desired["D0310C"]) is not int or desired["D0310C"] not in (0, 1, 2, 3, 4, 5, 17, 18, 19)):
-            raise AirCloudError("Invalid mode command")
+        for register, value in desired.items():
+            if (type(value), value) not in allowed.get(register, ()):
+                raise AirCloudError("Unverified purifier command")
         return await self._request("update", desired)
 
     async def close(self):

@@ -10,7 +10,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util.dt import utcnow
 
 from .airmatters import AirCloudAuthError, AirCloudClient, AirCloudError
-from .airmatters_model import filter_info, model_config
+from .airmatters_model import (allowed_writes, current_mode, filter_info, mode_payload,
+                               model_config, power_is_on)
 from .airmatters_mqtt import AirCloudMQTT, create_ssl_context
 from .const import (CONF_DEVICE_ID, CONF_DEVICE_NAME, CONF_DEVICE_UUID,
                     CONF_DEVICE_MODEL, CONF_DEVICE_TYPE, CONF_USER_ID,
@@ -51,7 +52,8 @@ class AirCloudCoordinator(DataUpdateCoordinator):
                     self._mqtt and self._mqtt.connected)
 
     def _snapshot(self):
-        return {"device_state": dict(self._device_state), "filter_info": filter_info(self._device_state),
+        return {"device_state": dict(self._device_state),
+                "filter_info": filter_info(self._device_state, self._model_config.get("filters")),
                 "connected": self.is_connected, "last_update": utcnow()}
 
     def _state_received(self, transport, state):
@@ -160,19 +162,26 @@ class AirCloudCoordinator(DataUpdateCoordinator):
             self._schedule_reconnect()
             raise UpdateFailed(str(error)) from None
 
-    def _get_mode_name(self, value):
-        try:
-            numeric = int(value)
-        except (TypeError, ValueError):
-            return PRESET_MODE_MANUAL
-        return next((name for name, mode in self._model_config.get("modes", {}).items()
-                     if mode == numeric), PRESET_MODE_MANUAL)
+    def _get_mode_name(self, _value=None):
+        """The preset matching the reported state (all of its registers)."""
+        return current_mode(self._model_config, self._device_state) or PRESET_MODE_MANUAL
+
+    @property
+    def power_is_on(self):
+        return power_is_on(self._model_config, self._device_state)
+
+    def switch_is_on(self, key):
+        register = self._model_config.get("switch_registers", {}).get(key)
+        if register is None:
+            return None
+        value = self._device_state.get(register[0])
+        return None if value is None else value == register[1]
 
     async def _command(self, desired):
         if not self.is_connected:
             raise HomeAssistantError("Purifier is unavailable")
         try:
-            await self._mqtt.update(desired)
+            await self._mqtt.update(desired, allowed_writes(self._model_config))
         except AirCloudError as error:
             raise HomeAssistantError(str(error)) from None
         # Update acceptance is not a physical-state confirmation. Wait for
@@ -181,20 +190,26 @@ class AirCloudCoordinator(DataUpdateCoordinator):
         return True
 
     async def set_power(self, enabled):
-        return await self._command({"D03102": int(bool(enabled))})
+        key, on, off = self._model_config["power"]
+        return await self._command({key: on if enabled else off})
 
     async def set_mode(self, mode):
-        value = self._model_config.get("modes", {}).get(mode)
-        if value is None:
+        payload = mode_payload(self._model_config, mode)
+        if payload is None:
             raise HomeAssistantError("Unsupported purifier mode")
-        return await self._command({"D0310C": value})
+        return await self._command(payload)
 
     async def set_property(self, key, value):
         if key == "power":
             return await self.set_power(value)
         if key == "mode":
             return await self.set_mode(value)
-        raise HomeAssistantError("Unverified purifier setting")
+        # The switch entity sends led_on/led_off for the LED and (key, 1/0) otherwise.
+        name, enabled = {"led_on": ("led", True), "led_off": ("led", False)}.get(key, (key, bool(value)))
+        register = self._model_config.get("switch_registers", {}).get(name)
+        if register is None:
+            raise HomeAssistantError("Unverified purifier setting")
+        return await self._command({register[0]: register[1] if enabled else register[2]})
 
     async def reset_filter_clean(self):
         raise HomeAssistantError("Filter resets are not verified for this cloud backend")

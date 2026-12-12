@@ -99,6 +99,8 @@ class PhilipsAirplusFan(CoordinatorEntity, FanEntity):
     @property
     def is_on(self) -> bool:
         """Read the power register selected by the backend/model mapping."""
+        if hasattr(type(self.coordinator), "power_is_on"):  # Air+ cloud: per-profile on value
+            return bool(self.coordinator.power_is_on)
         power = self._get_device_property(PROP_POWER_FLAG)
         if power is None:
             return False

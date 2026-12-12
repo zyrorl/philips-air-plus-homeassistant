@@ -82,6 +82,12 @@ ALL_SENSOR_DESCRIPTIONS: dict[str, SensorEntityDescription] = {
         state_class=SensorStateClass.MEASUREMENT,
         icon="mdi:flower-pollen",
     ),
+    "gas_index": SensorEntityDescription(
+        key="gas_index",
+        translation_key="gas_index",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:molecule",
+    ),
     "fan_level": SensorEntityDescription(
         key="fan_level",
         translation_key="fan_level",

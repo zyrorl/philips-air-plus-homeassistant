@@ -195,7 +195,8 @@ async def test_coordinator_fan_and_sensors_use_correct_power_and_filters(tmp_pat
         assert sensor.native_value == 71.2
         with patch.object(coordinator, 'async_request_refresh', AsyncMock()):
             await fan.async_turn_off()
-            created[0].update.assert_awaited_once_with({'D03102': 0})
+            created[0].update.assert_awaited_once()
+            assert created[0].update.call_args.args[0] == {'D03102': 0}
             assert fan.is_on  # desired acceptance does not assert physical state
         created[0].connected = False
         await coordinator._async_update_data()

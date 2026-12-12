@@ -148,6 +148,9 @@
       },
       "temperature": {
         "name": "Temperature"
+      },
+      "gas_index": {
+        "name": "Gas index"
       }
     },
     "button": {
@@ -164,6 +167,9 @@
       },
       "led": {
         "name": "LED light"
+      },
+      "child_lock": {
+        "name": "Child lock"
       }
     }
   }
