@@ -43,7 +43,7 @@ async def test_rejected_device_shows_and_logs_only_type_and_model(tmp_path, capl
 async def test_supported_and_rejected_device_in_one_account_still_offers_the_supported_one(tmp_path):
     good = {'device_id': 'g1', 'device_info': {'name': 'Study', 'type': 'Cobra', 'modelid': 'AC2221/13', 'is_online': True}}
     result = await _otp(tmp_path, [WATER, good])
-    assert result['type'] == 'form' and result['step_id'] == 'select_device'
+    assert result['type'] == 'create_entry' and result['data'][CONF_DEVICE_MODEL] == 'AC2221/13'
 
 
 def test_describe_unsupported_never_passes_through_odd_values():

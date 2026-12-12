@@ -19,6 +19,10 @@ Turbo), PM2.5, allergen index, filter life and the display light are mapped; the
 confirmed by both purifiers; the light and child lock commands are mapped from
 the local protocol and still need confirming on a device.
 
+One Air+ cloud login adds every supported purifier on the account, each as its
+own device; purifiers already set up are skipped. Run the setup again after
+linking a new purifier in the app to add it.
+
 Why two connection paths?
 
 | Device | Setup option | Implementation |

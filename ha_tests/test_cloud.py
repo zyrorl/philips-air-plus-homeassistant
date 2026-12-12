@@ -110,10 +110,7 @@ async def test_flow_finds_captured_model_and_creates_cloud_entry(tmp_path):
          patch('custom_components.philips_airplus.config_flow.AirCloudOTP.verify', AsyncMock(return_value='test_uid')), \
          patch('custom_components.philips_airplus.config_flow.AirCloudClient.devices', AsyncMock(return_value=[DEVICE])):
         result = await flow.async_step_email_otp({'otp_code': '123456'})
-    assert result['type'] == 'form' and result['step_id'] == 'select_device'
-    with patch.object(flow, 'async_set_unique_id', AsyncMock()), \
-         patch.object(flow, '_abort_if_unique_id_configured'):
-        result = await flow.async_step_select_device({'device': '0'})
+    # One purifier on the account: its entry is created straight after login.
     assert result['type'] == 'create_entry'
     assert result['data'][CONF_AUTH_MODE] == AUTH_MODE_AIRPLUS_CLOUD
     assert result['data'][CONF_DEVICE_MODEL] == 'AC3220/10'
@@ -130,7 +127,7 @@ async def test_flow_retries_cloud_failure_without_reusing_consumed_otp(tmp_path)
         first = await flow.async_step_email_otp({'otp_code': '123456'})
         assert first['errors'] == {'base': 'cannot_connect'}
         second = await flow.async_step_email_otp({'otp_code': '123456'})
-        assert second['step_id'] == 'select_device'
+        assert second['type'] == 'create_entry'
         assert verify.await_count == 1
 
 
@@ -369,7 +366,7 @@ async def test_flow_offers_cobra_ac2221(tmp_path):
          patch('custom_components.philips_airplus.config_flow.AirCloudOTP.verify', AsyncMock(return_value='test_uid')), \
          patch('custom_components.philips_airplus.config_flow.AirCloudClient.devices', AsyncMock(return_value=[cobra])):
         result = await flow.async_step_email_otp({'otp_code': '123456'})
-    assert result['type'] == 'form' and result['step_id'] == 'select_device'
+    assert result['type'] == 'create_entry' and result['data'][CONF_DEVICE_TYPE] == 'Cobra'
 
 
 @pytest.mark.asyncio

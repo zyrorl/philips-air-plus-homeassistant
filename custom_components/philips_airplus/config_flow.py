@@ -316,7 +316,7 @@ class PhilipsAirplusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         if index is None:
                             return self.async_abort(reason="device_not_found")
                         return await self.async_step_select_device({"device": str(index)})
-                    return await self.async_step_select_device()
+                    return await self._async_finish_all_cloud()
                 except AirCloudAuthError:
                     errors["base"] = "auth_failed" if self._cloud_uid else "otp_verify_failed"
                 except AirCloudError:
@@ -325,12 +325,48 @@ class PhilipsAirplusConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required("otp_code"): str}), errors=errors,
             description_placeholders={"email": self._email or ""})
 
-    async def _async_finish_cloud(self, device):
-        await self.async_set_unique_id(f"{AUTH_MODE_AIRPLUS_CLOUD}:{device.uuid}")
-        data = {CONF_AUTH_MODE: AUTH_MODE_AIRPLUS_CLOUD, CONF_DEVICE_ID: device.uuid,
+    def _cloud_entry_data(self, device):
+        return {CONF_AUTH_MODE: AUTH_MODE_AIRPLUS_CLOUD, CONF_DEVICE_ID: device.uuid,
                 CONF_DEVICE_UUID: device.uuid, CONF_DEVICE_NAME: device.name,
                 CONF_USER_ID: self._cloud_uid, CONF_SIGNING_KEY: self._cloud_key,
                 CONF_DEVICE_MODEL: device.data["model"], CONF_DEVICE_TYPE: device.type}
+
+    async def _async_finish_all_cloud(self):
+        """Add every supported purifier on the account from this one login.
+
+        This flow creates the entry for the first purifier not yet set up; each
+        other one gets its own entry through an import flow with the same login,
+        so nothing is asked twice. Purifiers already set up are left alone.
+        """
+        configured = {entry.unique_id for entry in self._async_current_entries()}
+        new = [d for d in self._devices
+               if f"{AUTH_MODE_AIRPLUS_CLOUD}:{d.uuid}" not in configured]
+        if not new:
+            return self.async_abort(reason="all_configured")
+        for device in new[1:]:
+            self.hass.async_create_task(self.hass.config_entries.flow.async_init(
+                DOMAIN, context={"source": config_entries.SOURCE_IMPORT},
+                data=self._cloud_entry_data(device)))
+        return await self._async_finish_cloud(new[0])
+
+    async def async_step_import(self, import_data: Dict[str, Any]) -> FlowResult:
+        """Create an Air+ cloud entry for another purifier found by the same login."""
+        required = (CONF_DEVICE_ID, CONF_DEVICE_UUID, CONF_DEVICE_NAME, CONF_USER_ID,
+                    CONF_SIGNING_KEY, CONF_DEVICE_MODEL, CONF_DEVICE_TYPE)
+        if import_data.get(CONF_AUTH_MODE) != AUTH_MODE_AIRPLUS_CLOUD or not all(
+                isinstance(import_data.get(key), str) and import_data[key] for key in required):
+            return self.async_abort(reason="invalid_device")
+        if not cloud_model_config(import_data[CONF_DEVICE_MODEL], import_data[CONF_DEVICE_TYPE]):
+            return self.async_abort(reason="unsupported_model", description_placeholders={
+                "devices": describe_unsupported({"modelid": import_data[CONF_DEVICE_MODEL],
+                                                 "type": import_data[CONF_DEVICE_TYPE]})})
+        await self.async_set_unique_id(f"{AUTH_MODE_AIRPLUS_CLOUD}:{import_data[CONF_DEVICE_UUID]}")
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=import_data[CONF_DEVICE_NAME], data=dict(import_data))
+
+    async def _async_finish_cloud(self, device):
+        await self.async_set_unique_id(f"{AUTH_MODE_AIRPLUS_CLOUD}:{device.uuid}")
+        data = self._cloud_entry_data(device)
         if self._reauth_entry:
             self.hass.config_entries.async_update_entry(self._reauth_entry, data=data)
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)

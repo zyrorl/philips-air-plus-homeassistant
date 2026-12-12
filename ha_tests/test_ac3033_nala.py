@@ -189,22 +189,71 @@ async def test_3000i_child_lock_and_gas_index(tmp_path):
         await coordinator.async_shutdown()
 
 
-@pytest.mark.asyncio
-async def test_flow_offers_both_types(tmp_path):
+def flow_for(tmp_path):
     from custom_components.philips_airplus.config_flow import PhilipsAirplusConfigFlow
     flow = PhilipsAirplusConfigFlow(); flow.hass = HomeAssistant(str(tmp_path))
+    flow.hass.config_entries = Mock()
+    flow.hass.async_create_task = Mock(side_effect=lambda job: None)
     flow._auth_mode = AUTH_MODE_AIRPLUS_CLOUD
     flow._email, flow._vtoken, flow._cloud_key = "user@example.com", "vtoken", KEY
-    records = [{"device_id": "dev_a", "device_info": {"name": "Living", "type": "AC3033",
-                "modelid": "AC3033/74"}},
-               {"device_id": "dev_b", "device_info": {"name": "Bedroom", "type": "Nala",
-                "modelid": "AC1715/70"}}]
+    return flow
+
+
+RECORDS = [{"device_id": "dev_a", "device_info": {"name": "Living", "type": "AC3033",
+            "modelid": "AC3033/74"}},
+           {"device_id": "dev_b", "device_info": {"name": "Bedroom", "type": "Nala",
+            "modelid": "AC1715/70"}}]
+
+
+async def login(flow, records=RECORDS):
     with patch("custom_components.philips_airplus.config_flow.async_get_clientsession",
                return_value=Mock()), \
          patch("custom_components.philips_airplus.config_flow.AirCloudOTP.verify",
                AsyncMock(return_value="test_uid")), \
          patch("custom_components.philips_airplus.config_flow.AirCloudClient.devices",
                AsyncMock(return_value=records)):
-        result = await flow.async_step_email_otp({"otp_code": "123456"})
-    assert result["type"] == "form" and result["step_id"] == "select_device"
-    assert [d._data["model"] for d in flow._devices] == ["AC3033/74", "AC1715/70"]
+        return await flow.async_step_email_otp({"otp_code": "123456"})
+
+
+@pytest.mark.asyncio
+async def test_one_login_adds_every_purifier(tmp_path):
+    flow = flow_for(tmp_path)
+    result = await login(flow)
+    assert result["type"] == "create_entry" and result["title"] == "Living"
+    assert result["data"][CONF_DEVICE_TYPE] == "AC3033"
+    # The other purifier gets its own entry through an import flow, same login.
+    init = flow.hass.config_entries.flow.async_init
+    init.assert_called_once()
+    assert init.call_args.kwargs["context"] == {"source": "import"}
+    imported = init.call_args.kwargs["data"]
+    assert imported[CONF_DEVICE_UUID] == "dev_b" and imported[CONF_DEVICE_TYPE] == "Nala"
+    assert imported[CONF_USER_ID] == "test_uid" and imported[CONF_SIGNING_KEY] == KEY
+
+
+@pytest.mark.asyncio
+async def test_login_skips_purifiers_already_set_up(tmp_path):
+    from custom_components.philips_airplus.config_flow import PhilipsAirplusConfigFlow
+    flow = flow_for(tmp_path)
+    done = Mock(unique_id=f"{AUTH_MODE_AIRPLUS_CLOUD}:dev_a")
+    with patch.object(PhilipsAirplusConfigFlow, "_async_current_entries", return_value=[done]):
+        result = await login(flow)
+    assert result["type"] == "create_entry" and result["title"] == "Bedroom"
+    flow.hass.config_entries.flow.async_init.assert_not_called()
+    both = [done, Mock(unique_id=f"{AUTH_MODE_AIRPLUS_CLOUD}:dev_b")]
+    with patch.object(PhilipsAirplusConfigFlow, "_async_current_entries", return_value=both):
+        result = await login(flow_for(tmp_path))
+    assert result["type"] == "abort" and result["reason"] == "all_configured"
+
+
+@pytest.mark.asyncio
+async def test_import_step_creates_entry_and_validates_data(tmp_path):
+    flow = flow_for(tmp_path)
+    data = {CONF_AUTH_MODE: AUTH_MODE_AIRPLUS_CLOUD, CONF_DEVICE_ID: "dev_b",
+            CONF_DEVICE_UUID: "dev_b", CONF_DEVICE_NAME: "Bedroom", CONF_USER_ID: "test_uid",
+            CONF_SIGNING_KEY: KEY, CONF_DEVICE_MODEL: "AC1715/70", CONF_DEVICE_TYPE: "Nala"}
+    result = await flow.async_step_import(dict(data))
+    assert result["type"] == "create_entry" and result["data"] == data
+    bad = await flow_for(tmp_path).async_step_import({**data, CONF_SIGNING_KEY: ""})
+    assert bad["type"] == "abort" and bad["reason"] == "invalid_device"
+    odd = await flow_for(tmp_path).async_step_import({**data, CONF_DEVICE_TYPE: "Unicorn"})
+    assert odd["type"] == "abort" and odd["reason"] == "unsupported_model"
